@@ -1,6 +1,3 @@
-from pyanp import priority
-
-
 verdicts = {
     True: "is consistency",
     False: "not consistency"
@@ -8,9 +5,7 @@ verdicts = {
 
 def matrix_consistency_check(matrix: list[list[float]]):
 
-    cr = 
-
-    
+    cr = None
 
     return {
         "value": cr,

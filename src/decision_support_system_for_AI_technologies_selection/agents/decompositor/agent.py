@@ -1,5 +1,7 @@
 from google.adk import Agent
 
+from ...models.decompositor import DecompositorInput, DecompositorOutput
+
 
 AGENT_NAME="decompositor_agent"
 AGENT_DESCRIPTION=""
@@ -11,6 +13,7 @@ decompositor_agent = Agent(
     name=AGENT_NAME,
     description=AGENT_DESCRIPTION,
     instruction=AGENT_INSTRUCTION,
-    tools=[
-    ],
+    input_schema=DecompositorInput,
+    output_schema=DecompositorOutput,
+    output_key="decompositor_output"
 )

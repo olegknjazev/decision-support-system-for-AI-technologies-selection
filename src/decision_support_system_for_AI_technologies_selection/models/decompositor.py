@@ -5,7 +5,7 @@ class DecompositorInput(BaseModel):
 
     goals: str | list[str] = Field(description="Цель или цели бизнеса")
 
-    parameters: list[str] = Field(description="Параметры альтернатив")
+    parameters_names: list[str] = Field(description="Параметры альтернатив")
 
 
 class SubGoal(BaseModel):
@@ -15,15 +15,15 @@ class SubGoal(BaseModel):
     justification: str = Field(description="Обоснование, почему выделена данная задача")
 
 
-class CriteriaGroup(BaseModel):
+class ParameterGroup(BaseModel):
 
-    criteria_group: str = Field(description="Выделенная группа параметров")
+    group_name: str = Field(description="Название выделенной группы параметров")
 
-    criterias: list[str] = Field(description="Параметры данной группы")
+    parameters: list[str] = Field(description="Параметры данной группы")
 
 
 class DecompositorOutput(BaseModel):
 
     sub_goals: list[SubGoal] = Field(description="Список задач для достижения поставленных целей")
 
-    criteria_groups: list[CriteriaGroup] = Field(description="Список групп параметров")
+    parameters_groups: list[ParameterGroup] = Field(description="Список групп параметров")

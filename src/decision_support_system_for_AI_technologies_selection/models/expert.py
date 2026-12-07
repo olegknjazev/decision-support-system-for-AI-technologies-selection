@@ -3,11 +3,13 @@ from pydantic import BaseModel, Field
 
 class ExpertInput(BaseModel):
 
-    criterias: list[str] = Field(description="Параметры альтернатив, на основе которых эксперут необходимо заполнить матрицу парных сравнений")
+    cluster: str = Field(description="Кластер, объекты из которого сравниваются")
 
-    node_criteria: str = Field(description="Параметр, относительно которого будет производиться сравнение")
+    objects_to_compare: list[str] = Field(description="Параметры альтернатив, на основе которых эксперут необходимо заполнить матрицу парных сравнений")
+
+    node_object: str = Field(description="Узловой параметр, относительно которого будет производиться сравнение")
 
 
 class ExpertOutput(BaseModel):
 
-    vector: list[float] = Field(description="Вектор приоритетов, полученный после заполнения матрицы парных сравнений и проверки матрицы на согласованность")
+    priority_vector: list[float] = Field(description="Вектор приоритетов, полученный после заполнения матрицы парных сравнений и проверки матрицы на согласованность")

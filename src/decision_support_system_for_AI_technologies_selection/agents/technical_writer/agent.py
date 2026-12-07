@@ -20,5 +20,5 @@ technical_writer_agent = Agent(
     ],
     input_schema=UserInput,
     output_schema=SummarizationOutput,
-    output_key="technical_writer_output"
+    output_key="summarization_output"
 )

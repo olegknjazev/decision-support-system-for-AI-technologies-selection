@@ -1,5 +1,5 @@
-from typing import Union
-from pydantic import BaseModel, Field
+from typing import Literal
+from pydantic import BaseModel, Field, field_validator
 
 
 class InputArtifact(BaseModel):
@@ -22,15 +22,23 @@ class Alternative(BaseModel):
 
     name: str = Field(description="Название альтернативы")
 
-    parameters_values: dict[str, Union[int, float]] = Field(description="Значения параметров альтернативы")
+    parameters_values: dict[str, tuple[float]] = Field(description="Значения параметров альтернативы")
 
 
 class SummarizationOutput(BaseModel):
 
-    goals: str | list[str] = Field(description="Суммаризация цели / целей бизнеса")
+    goals: list[str] = Field(description="Суммаризация цели / целей бизнеса")
 
     parameters_names: list[str] = Field(description="Названия параметров альтернатив")
 
     alternatives: list[Alternative] = Field(description="Список альтернатив")
 
-    k: Union[0.0, 0.5, 1.0] = Field(description="Параметр для VIKOR, регулирующий компенсацию параметров")
+    v: float = Field(default=0.5, description="Параметр для VIKOR, регулирующий компенсацию параметров альтернатив")
+
+    @field_validator("v")
+    @classmethod
+    def validate_k(cls, k: float) -> float:
+        allowed = {0.0, 0.5, 1.0}
+        if k not in allowed:
+            raise ValueError(f"v должно быть одним из {allowed}, получено {k}")
+        return k
