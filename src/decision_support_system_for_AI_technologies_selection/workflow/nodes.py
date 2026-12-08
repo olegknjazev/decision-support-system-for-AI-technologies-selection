@@ -8,11 +8,11 @@ from google.adk.workflow import node
 
 from ..common.sephamore import DynamicHardwareSemaphore
 
-from ..agents.technical_writer.agent import technical_writer_agent
-from ..agents.decompositor.agent import decompositor_agent
-from ..agents.cluster_weigher.agent import cluster_weigher_agent
-from ..agents.expert.agent import expert_agent
-from ..agents.reporting_specialist.agent import reporting_specialist_agent
+from ..agents.technical_writer import technical_writer_agent
+from ..agents.decompositor import decompositor_agent
+from ..agents.cluster_weigher import cluster_weigher_agent
+from ..agents.expert import expert_agent
+from ..agents.reporting_specialist import reporting_specialist_agent
 
 from ..mcdm.dematel import DEMATEL
 from ..mcdm.anp import ANP

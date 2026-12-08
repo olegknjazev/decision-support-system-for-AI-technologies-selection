@@ -1,8 +1,8 @@
 from google.adk import Agent
 
-from ...models.technical_writer import UserInput, SummarizationOutput
+from ..models.technical_writer import UserInput, SummarizationOutput
 
-from ...common.llm import llm_model
+from ..common.llm import llm_model
 
 
 AGENT_NAME="technical_writer_agent"
