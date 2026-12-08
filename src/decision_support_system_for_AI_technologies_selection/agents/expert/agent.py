@@ -7,7 +7,7 @@ AGENT_INSTRUCTION="""
 
 """
 
-exper_agent = Agent(
+expert_agent = Agent(
     name=AGENT_NAME,
     description=AGENT_DESCRIPTION,
     instruction=AGENT_INSTRUCTION,

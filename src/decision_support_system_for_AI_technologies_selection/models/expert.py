@@ -12,4 +12,13 @@ class ExpertInput(BaseModel):
 
 class ExpertOutput(BaseModel):
 
-    priority_vector: list[float] = Field(description="Вектор приоритетов, полученный после заполнения матрицы парных сравнений и проверки матрицы на согласованность")
+    priority_vector: dict[str, dict[str, list[float]]] = Field(description="Вектор приоритетов клстера по отношению к узловому объекту, полученный после заполнения матрицы парных сравнений и проверки матрицы на согласованность")
+
+
+# class ExpertOutput(BaseModel):
+
+#     cluster: str = Field(description="Кластер, объекты из которого сравнивались")
+
+#     priority_vector: list[float] = Field(description="Вектор приоритетов, полученный после заполнения матрицы парных сравнений и проверки матрицы на согласованность")
+
+#     node_object: str = Field(description="Узловой параметр, относительно которого произвелось сравнение")

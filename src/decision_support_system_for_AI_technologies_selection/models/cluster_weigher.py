@@ -3,9 +3,9 @@ from pydantic import BaseModel, Field
 
 class ClusterWeigherInput(BaseModel):
 
-    clusters: list[str] = Field(description="Список выделенных кластеров")
+    clusters: dict[str, list[str]] = Field(description="Список выделенных кластеров и входящих в них параметров")
 
 
 class ClusterWeigherOutput(BaseModel):
 
-    influence_matrix: list[list[float]] = Field(description="Полученные в веса кластеров")
+    influence_matrix: dict[str, dict[str, float]] = Field(description="Матрица влияния кластеров")

@@ -6,7 +6,7 @@ def ANP(
     unweighted_supermatrix: pd.DataFrame,
     cluster_weights: pd.Series,
     criteria_clusters: str | list[str],
-    goal_cluster: str = 'Goals',
+    goal_cluster: str = 'goals',
     tol: float = 1e-8,
     max_iter: int = 1000
 ) -> pd.Series:

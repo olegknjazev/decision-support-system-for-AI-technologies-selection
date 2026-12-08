@@ -4,7 +4,7 @@ import numpy as np
 
 def DEMATEL(
     influence_matrix: pd.DataFrame
-):
+) -> pd.Series:
 
     Z = influence_matrix.to_numpy()
 

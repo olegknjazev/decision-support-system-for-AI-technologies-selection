@@ -35,6 +35,8 @@ class SummarizationOutput(BaseModel):
 
     v: float = Field(default=0.5, description="Параметр для VIKOR, регулирующий компенсацию параметров альтернатив")
 
+    regime: Literal["alpha", "gamma"]
+
     @field_validator("v")
     @classmethod
     def validate_k(cls, k: float) -> float:
