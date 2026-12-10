@@ -78,7 +78,8 @@ async def run_summarizer(ctx: Context):
     state = ctx.state
     execution_folder = _get_execution_folder(state)
 
-    user_text_parts = []
+    user_text_parts: list[str] = []
+    artifacts_delta: dict[str, int] = {}
 
     session = ctx._invocation_context.session
     for event in reversed(session.events):    
@@ -96,23 +97,10 @@ async def run_summarizer(ctx: Context):
 
     user_text = "\n".join(user_text_parts)
 
-    input_artifacts: list[InputArtifact] = []
-
-    for artifact_name, artifact_ver in artifacts_delta.items():
-
-        artifact_part = await ctx.load_artifact(
-            filename=artifact_name, 
-            version=artifact_ver
-        )
-        
-        if artifact_part and artifact_part.inline_data:
-            blob = artifact_part.inline_data
-            input_artifacts.append(
-            InputArtifact(
-                name=artifact_name,
-                bytes_=blob.data,
-                mime_type=blob.mime_type
-            ))
+    input_artifacts = [
+        InputArtifact(name=name, version=ver)
+        for name, ver in artifacts_delta.items()
+    ]
 
     summarization_output = await ctx.run_node(
         technical_writer_agent,
@@ -121,7 +109,6 @@ async def run_summarizer(ctx: Context):
             input_artifacts=input_artifacts
         )
     )
-
 
     raw_alternatives = summarization_output.get("alternatives") or []
     alternatives_dict = {alt["name"]: alt["parameters"] for alt in raw_alternatives}

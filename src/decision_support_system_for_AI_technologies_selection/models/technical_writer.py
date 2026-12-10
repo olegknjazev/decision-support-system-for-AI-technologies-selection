@@ -6,16 +6,14 @@ class InputArtifact(BaseModel):
 
     name: str = Field(description="Имя артефакта")
 
-    bytes_: bytes = Field(description="Сырые байты артефакта")
-
-    mime_type: str = Field(description="Формат артефакта")
+    version: int | None = Field(default=None, description="Версия артефакта")
 
 
 class UserInput(BaseModel):
 
     user_query: str = Field(description="Текст запроса пользователя")
 
-    input_artifacts:  list[InputArtifact] = Field(description="Список приложенных артефактов")
+    input_artifacts:  list[InputArtifact] = Field(description="Список приложенных артефактов", default_factory=list)
 
 
 class Alternative(BaseModel):
