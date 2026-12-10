@@ -39,8 +39,8 @@ class SummarizationOutput(BaseModel):
 
     @field_validator("v")
     @classmethod
-    def validate_k(cls, k: float) -> float:
+    def validate_v(cls, v: float) -> float:
         allowed = {0.0, 0.5, 1.0}
-        if k not in allowed:
-            raise ValueError(f"v должно быть одним из {allowed}, получено {k}")
-        return k
+        if v not in allowed:
+            raise ValueError(f"v должно быть одним из {allowed}, получено {v}")
+        return v

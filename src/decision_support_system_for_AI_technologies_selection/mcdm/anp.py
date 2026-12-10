@@ -23,7 +23,7 @@ def ANP(
     M_prev = M.copy()
     
     for _ in range(max_iter):
-        M_next = np.linalg.matrix_power(M_prev, 2)
+        M_next = M_prev @ M_prev
         if np.allclose(M_next, M_prev, atol=tol):
             break
         M_prev = M_next
