@@ -5,7 +5,7 @@ from google.adk import Context
 
 from .workflow import workflow
 
-from decision_support_system_for_AI_technologies_selection.models.technical_writer import InputArtifact, UserInput
+from decision_support_system_for_AI_technologies_selection.models.summarizer import InputArtifact, UserInput
 
 
 logger = logging.getLogger(__name__)

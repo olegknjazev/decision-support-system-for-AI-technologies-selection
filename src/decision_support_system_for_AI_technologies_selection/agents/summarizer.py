@@ -5,7 +5,7 @@ from kreuzberg import extract_bytes
 from google.adk import Agent
 from google.adk.tools import ToolContext
 
-from ..models.technical_writer import InputArtifact, UserInput, SummarizationOutput
+from ..models.summarizer import InputArtifact, UserInput, SummarizationOutput
 
 from ..common.llm import llm_model
 
@@ -102,13 +102,13 @@ def _get_instruction() -> str:
     """
 
     algorithm = """
-    Твой алгоритм работы:
         1. Читаешь приложенные артефакты (`read_artifacts`);
-        2. Извлекаешь информацию по следующей иерархии:
+        2. Анализируешь прочитанные артефакты и запрос пользвателя;
+        3. Извлекаешь информацию по следующей иерархии:
             1) критерии альтернатив;
             2) наименования альтерантив;
             3) оценки критериев каждой альтернативы;
-            4) цели;
+            4) цель;
             5) компенсация критериев: 
                 - разрешима: v = 0.0; 
                 - недопустима: v = 1.0;
@@ -116,9 +116,9 @@ def _get_instruction() -> str:
             6) вид результата оценки:
                 - нужно ранжирование всех альтернатив от лучшей к худшей: regime = 'gamma';
                 - нужно выделить только лучшие альтернативы: regime = 'alpha'
-        3. Если из артефактов нет информации по этим пунктам - задаешь пользователю вопросы;
-        4. Если ты не знаешь какую-то альтернативу или какой-то критерий - уточни у пользователя;
-        5. Переводишь оценки критериев альтернатив в соответствии с правилами;
+        4. Если из артефактов или из запроса пользователя нет информации по этим пунктам - задаешь пользователю вопросы в соответствии с отсутствующей информацией;
+        5. 
+        6. Переводишь оценки критериев альтернатив в соответствии с правилами;
     """
 
     criteria_conversion_rules = """
@@ -129,7 +129,7 @@ def _get_instruction() -> str:
     - треугольное число (l, m, u):  (l, m, m, u);
     - бинарное число:               (0, 0, 0, 0) или (1, 1, 1, 1).
 
-    Правила перевода лингвистических термов:
+    Если критерий оценивается по лингвистичексим термам, то переводишь его значение в соответствии со следующими правилами:
     - "Очень низкий":   (0, 0, 0, 1);
     - "Низкий":         (0, 1, 1, 3);
     - "Ниже среднего":  (1, 3, 3, 5);
@@ -137,7 +137,6 @@ def _get_instruction() -> str:
     - "Выше среднего":  (5, 7, 7, 9);
     - "Высокий":        (7, 9, 9, 10);
     - "Очень высокий":  (9, 10, 10, 10).
-
 """
 
     basic_rules = """
@@ -149,11 +148,11 @@ def _get_instruction() -> str:
     return "\n\n".join([intro, algorithm, criteria_conversion_rules, basic_rules])
 
 
-AGENT_NAME = "technical_writer_agent"
+AGENT_NAME = "summarizer_agent"
 AGENT_DESCRIPTION = "Technical writer who can convert unstructured documents, that includes information about the alternatives and goals of firm, into the structured data"
 AGENT_INSTRUCTION = _get_instruction()
 
-technical_writer_agent = Agent(
+summarizer_agent = Agent(
     model=llm_model,
     name=AGENT_NAME,
     description=AGENT_DESCRIPTION,

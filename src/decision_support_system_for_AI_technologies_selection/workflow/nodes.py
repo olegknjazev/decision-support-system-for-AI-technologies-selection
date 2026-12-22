@@ -3,50 +3,31 @@ import asyncio
 import logging
 import pandas as pd
 from datetime import datetime
-from typing import Any
 
 from google.adk import Context, Event
 from google.adk.workflow import node
 
 from ..common.sephamore import DynamicHardwareSemaphore
 
-from ..agents.technical_writer import technical_writer_agent
-from ..agents.decompositor import decompositor_agent
-from ..agents.cluster_weigher import cluster_weigher_agent
+from ..agents.summarizer import technical_writer_agent
+from ..agents.clusterer import decompositor_agent
 from ..agents.expert import expert_agent
-from ..agents.reporting_specialist import reporting_specialist_agent
+from ..agents.reporter import reporting_specialist_agent
 
-from ..mcdm.dematel import DEMATEL
 from ..mcdm.anp import ANP
 from ..mcdm.vikor import VIKOR
 
-from ..models.technical_writer import InputArtifact, UserInput
-from ..models.decompositor import DecompositorInput
-from ..models.cluster_weigher import ClusterWeigherInput
+from ..models.summarizer import InputArtifact, UserInput
+from ..models.clusterer import DecompositorInput
 from ..models.expert import ExpertInput
 
 
 logger = logging.getLogger(__name__)
 
 
-GOALS = "goals"
-SUB_GOALS = "sub_goals"
+GOAL_KEY = "goal"
+CLUSTERS_KEY = "clusters"
 EXECUTION_FOLDER_KEY = "execution_folder"
-
-
-def _to_dict(obj: Any) -> Any:
-
-    if obj is None:
-        return None
-    if isinstance(obj, dict):
-        return obj
-    if hasattr(obj, "model_dump"):
-        return obj.model_dump()
-    if hasattr(obj, "dict"):
-        return obj.dict()
-    if hasattr(obj, "to_dict"):
-        return obj.to_dict()
-    return obj
 
 
 def _get_execution_folder(state: dict) -> str:
@@ -110,95 +91,103 @@ async def run_summarizer(ctx: Context):
         )
     )
 
-    raw_alternatives = summarization_output.get("alternatives") or []
-    alternatives_dict = {alt["name"]: alt["parameters"] for alt in raw_alternatives}
+    raw_alternatives = summarization_output.get("alternaties") or []
+    alternatives_dict = {alt["name"]: alt["criterias_values"] for alt in raw_alternatives}
 
     save_path = os.path.join(execution_folder, "alternaties.xlsx")
-    pd.DataFrame(alternatives_dict).to_excel(save_path)
+    pd.DataFrame(alternatives_dict).T.to_excel(save_path)
 
     return Event(
         output={
-            "goals": summarization_output.goals,
-            "parameters_names": summarization_output.parameters_names
+            "goal": summarization_output.get("goal"),
+            "criterias_names": summarization_output.get("criterias_names")
         },
         state={
-            "alternatives": alternatives_dict
+            "alternaties": alternatives_dict
         }
     )
 
 
 @node(rerun_on_resume=True)
-async def run_decompositor(ctx: Context, node_input: dict[str, list[str] | str]):
+async def run_clusterer(ctx: Context, node_input: dict[str, list[str] | str]):
+
+    state = ctx.state
+    summarization_output = state.get("summarization_output") or {}
+    criterias_names = node_input.get("criterias_names") or summarization_output["criterias_names"] or []
+
+    goal = node_input.get("goal") or summarization_output["goal"]
+    if goal is None:
+        raise ValueError("run_decompositor: отсутствует 'goal' в node_input")
 
     decompositor_output = await ctx.run_node(
         decompositor_agent,
-        node_input=DecompositorInput(**node_input)
+        node_input=DecompositorInput(
+            criterias_names=criterias_names
+        )
     )
 
-    goals = node_input.get("goals")
-    if goals is None:
-        raise ValueError("run_decompositor: отсутствует 'goals' в node_input")
+    clusters_names = [item.get("cluster_name") for item in decompositor_output.get("clusters")]
     
-    sub_goals = [sg.get("sub_goal") for sg in (decompositor_output.get("sub_goals") or [])]
-    parameters_groups = {
-        g["group_name"]: g["parameters"]
-        for g in (decompositor_output.get("parameters_groups") or [])
-    }
+    clusters = {GOAL_KEY: [goal], CLUSTERS_KEY: clusters_names}
 
-    clusters: dict[str, list[str]] = {
-        GOALS: goals if isinstance(goals, list) else [goals],
-        SUB_GOALS: sub_goals,
-    }
-    clusters.update(parameters_groups)
+    clusters.update({
+        g["cluster_name"]: g["criterias_names"]
+        for g in (decompositor_output.get("clusters") or [])
+    })
 
-    experts_tasks: list[dict] = []
+    experts_criterias_tasks: list[dict] = []
+    experts_clusters_tasks: list[dict] = []
+
     for cluster_i, objects_i in clusters.items():
         for cluster_j, objects_j in clusters.items():
-            if cluster_i == GOALS:
+
+            if cluster_i == GOAL_KEY:
                 continue
-            if cluster_i != SUB_GOALS and cluster_j == GOALS:
+            if cluster_i == CLUSTERS_KEY and cluster_j not in (CLUSTERS_KEY, GOAL_KEY):
                 continue
-            if cluster_i == SUB_GOALS and cluster_j not in (GOALS, SUB_GOALS):
+            if cluster_i != CLUSTERS_KEY and cluster_j == CLUSTERS_KEY:
                 continue
 
             for node_object in objects_j:
-                experts_tasks.append({
-                    "cluster": cluster_i,
-                    "objects_to_compare": objects_i,
-                    "node_object": node_object,
-                })
 
+                if cluster_i == CLUSTERS_KEY:
+                    experts_clusters_tasks.append({
+                        "compared_cluster": cluster_i,
+                        "compared_objects": objects_i,
+                        "node_object": node_object,
+                        "node_cluster": cluster_j,
+                    })
+                else:
+                    experts_criterias_tasks.append({
+                        "compared_cluster": cluster_i,
+                        "compared_objects": objects_i,
+                        "node_object": node_object,
+                        "node_cluster": cluster_j,
+                    })
 
     return Event(
         output={
-            "clusters": clusters,
-            "experts_tasks": experts_tasks
+            "clusters_names": clusters_names,
+            "experts_criterias_tasks": experts_criterias_tasks,
+            "experts_clusters_tasks": experts_clusters_tasks,
         },
         state={
             "clusters": clusters,
-            "experts_tasks": experts_tasks,
+            "clusters_names": clusters_names,
+            "experts_criterias_tasks": experts_criterias_tasks,
+            "experts_clusters_tasks": experts_clusters_tasks,
         }
     )        
 
 
 @node(rerun_on_resume=True)
-async def run_weighing(ctx: Context, node_input: dict[str, dict | list[dict]]):
+async def run_weighing(ctx: Context, node_input: dict):
 
-    clusters = node_input.get("clusters") or ctx.state.get("clusters") or {}
-    experts_tasks = node_input.get("experts_tasks") or ctx.state.get("experts_tasks") or []
-
-    if not clusters:
-        raise ValueError("run_weighing: 'clusters' пуст")
+    clusters_names = node_input.get("clusters_names") or ctx.state.get("clusters_names") or []
+    experts_criterias_tasks = node_input.get("experts_criterias_tasks") or ctx.state.get("experts_criterias_tasks") or []
+    experts_clusters_tasks = node_input.get("experts_clusters_tasks") or ctx.state.get("experts_clusters_tasks") or []
 
     semaphore = DynamicHardwareSemaphore()
-
-    async def run_cluster_weigher():
-        async with semaphore:
-            return await ctx.run_node(
-                cluster_weigher_agent,
-                node_input=ClusterWeigherInput(clusters=clusters),
-                use_sub_branch=True
-            )
 
     async def run_single_expert(task):
         async with semaphore:
@@ -209,118 +198,96 @@ async def run_weighing(ctx: Context, node_input: dict[str, dict | list[dict]]):
             )
             return res
 
-    tasks = [run_cluster_weigher()] + [run_single_expert(t) for t in experts_tasks]
-    results = await asyncio.gather(*tasks, return_exceptions=True)
+    criterias_tasks = [run_single_expert(t) for t in experts_criterias_tasks]
+    criterias_results = await asyncio.gather(*criterias_tasks, return_exceptions=True)
 
-    if isinstance(results[0], Exception):
-        raise RuntimeError(f"cluster_weigher упал: {results[0]}") from results[0]
-    influence_matrix = results[0].get("influence_matrix")
+    clusters_results = None
+    if len(clusters_names) > 1:
+        clusters_tasks = [run_single_expert(t) for t in experts_clusters_tasks]
+        clusters_results = await asyncio.gather(*clusters_tasks, return_exceptions=True)
 
-    priority_vectors: list[dict] = []
+    influence_matrix: dict[str, dict[str, int]] = {}
+    unweighted_supermatrix: dict[str, dict[str, float]] = {}
 
-    for i, res in enumerate(results[1:], start=1):
+    for i, res in enumerate(criterias_results):
         
         if isinstance(res, Exception):
             raise RuntimeError("expert task #%d failed: %s", i, res)
-        
+
+        iv = res.get("influence_vector")
+        if iv and iv.keys() not in influence_matrix:
+            influence_matrix.update(iv)
+        else:
+            k = iv.keys()[0]
+            influence_matrix[k].update(iv[k])
+
         pv = res.get("priority_vector")
-        if pv is not None:
-            priority_vectors.append(pv)
+        if pv and  pv.keys() not in unweighted_supermatrix:
+            unweighted_supermatrix.update(pv)
+        else:
+            k = pv.keys()[0]
+            unweighted_supermatrix[k].update(pv[k])
+
+    clusters_weights: dict[str, dict[str, float]] = {}
+
+    if clusters_results:
+        for i, res in enumerate(clusters_results):
+
+            if isinstance(res, Exception):
+                raise RuntimeError("expert task #%d failed: %s", i, res)
+
+            wv = res.get("priority_vector")
+            if wv:
+                clusters_weights.update(wv)
     
-    return Event(
-        output={"influence_matrix": influence_matrix},
-        state={
-            "influence_matrix": influence_matrix,
-            "priority_vectors": priority_vectors
-        }
-    )
-
-
-@node(rerun_on_resume=True)
-async def run_dematel(ctx: Context, node_input: dict[str, dict[str, float]]):
-
-    state = ctx.state
-    execution_folder = _get_execution_folder(state)
-
-    influence_matrix_dict = node_input.get("influence_matrix")
-    if not influence_matrix_dict:
-        raise ValueError("run_dematel: 'influence_matrix' пуст")
-    
-    influence_matrix_df = pd.DataFrame(
-        data=influence_matrix_dict.values(),
-        index=influence_matrix_dict.keys()
-    )
-
-    cluster_weights = DEMATEL(influence_matrix_df)
-
-    save_path = os.path.join(execution_folder, "cluster_weights.xlsx")
-    cluster_weights.to_excel(save_path)
-
     return Event(
         output={
-            "cluster_weights": _to_dict(cluster_weights)
+            "criteria_clusters": clusters_names,
+            "influence_matrix": influence_matrix,
+            "unweighted_supermatrix": unweighted_supermatrix,
+            "clusters_weights": clusters_weights,
         },
         state={
-            "cluster_weights": _to_dict(cluster_weights)
+            "criteria_clusters": clusters_names,
+            "influence_matrix": influence_matrix,
+            "unweighted_supermatrix": unweighted_supermatrix,
+            "clusters_weights": clusters_weights,
         }
     )
 
 
 @node(rerun_on_resume=True)
-async def run_anp(ctx: Context):
+async def run_anp(ctx: Context, node_input: dict[str, dict[str, float]]):
 
     state = ctx.state
     execution_folder = _get_execution_folder(state)
 
+    goal = state.get("summarization_output") or None
     clusters = state.get("clusters") or {}
-    cluster_weights_dict = state.get("cluster_weights") or {}
-    priority_vectors = state.get("priority_vectors") or []
+    criteria_clusters = node_input.get("criteria_clusters") or state.get("criteria_clusters") or []
+    unweighted_supermatrix = node_input.get("unweighted_supermatrix") or state.get("unweighted_supermatrix") or {}
+    cluster_weights = node_input.get("clusters_weights") or state.get("clusters_weights") or {}
 
-    if not clusters:
-        raise ValueError("run_anp: 'clusters' пуст")
-    if not cluster_weights_dict:
-        raise ValueError("run_anp: 'cluster_weights' пуст")
+    supermatrix = pd.DataFrame(unweighted_supermatrix)
+    supermatrix.loc[goal] = 0
+    supermatrix = supermatrix.loc[supermatrix.columns]
 
-    criteria_clusters = [k for k in clusters if k not in (GOALS, SUB_GOALS)]
-
-    tuples = [
-        (key, val) 
-        for key, values in clusters.items() 
-        for val in values
-    ]
-
-    multi_idx = pd.MultiIndex.from_tuples(tuples, names=['Cluster', 'Element'])
-
-    supermatrix = pd.DataFrame(0.0, index=multi_idx, columns=multi_idx)
-
-    elem_to_cluster = {el: clust for clust, els in clusters.items() for el in els}
-
-    cluster_weights = pd.Series(cluster_weights_dict)
-    # выравниваем по кластерам суперматрицы
-    cluster_weights = cluster_weights.reindex(
-        multi_idx.get_level_values(0).unique(), fill_value=1.0
+    flat_map = {item: cat for cat, items_list in clusters.items() for item in items_list if cat != CLUSTERS_KEY}
+    multi_idx = pd.MultiIndex.from_arrays(
+        [supermatrix.index.map(flat_map), supermatrix.index],
+        names=['Кластер', 'Объекты']
     )
+    supermatrix.index = multi_idx
+    supermatrix.columns = multi_idx
+    supermatrix.to_excel(os.path.join(execution_folder, "unweighted_supermatrix.xlsx"))
 
-    for pv in priority_vectors:
-        for row_cluster, col_dict in pv.items():
-            row_elements = clusters.get(row_cluster, [])
-            for col_elem, weights in col_dict.items():
-                col_cluster = elem_to_cluster.get(col_elem)
-                if col_cluster is None:
-                    logger.warning("Неизвестный col_elem %r", col_elem)
-                    continue
-                if len(weights) != len(row_elements):
-                    logger.warning(
-                        "Длина вектора весов %d != числа элементов кластера %d (%s)",
-                        len(weights), len(row_elements), row_cluster,
-                    )
-                    continue
-                for row_elem, w in zip(row_elements, weights):
-                    supermatrix.loc[(row_cluster, row_elem), (col_cluster, col_elem)] = float(w)
+    if cluster_weights:
+        cluster_weights_df = pd.DataFrame(cluster_weights)
+        cluster_weights_df.rename(columns={goal: GOAL_KEY})
 
     weights = ANP(
         unweighted_supermatrix=supermatrix,
-        cluster_weights=cluster_weights,
+        cluster_weights=cluster_weights_df,
         criteria_clusters=criteria_clusters
     )
 
@@ -328,24 +295,24 @@ async def run_anp(ctx: Context):
     weights.to_frame("weight").to_excel(save_path)
 
     return Event(
-        output={"weights": weights.to_dict()},
+        output=weights.to_dict(),
         state={"weights": weights.to_dict()}
     )
 
 
 @node(rerun_on_resume=True)
-async def run_vikor(ctx: Context, node_input: dict):
+async def run_vikor(ctx: Context, node_input: dict[str, float]):
 
     state = ctx.state
     execution_folder = _get_execution_folder(state)
 
     alternatives_dict = state.get("alternatives") or {}
     summarization_output = state.get("summarization_output") or {}
-    weights_dict = node_input.get("weights") or state.get("weights") or {}
+    weights_dict = node_input or state.get("weights") or {}
 
     if not alternatives_dict:
         raise ValueError("run_vikor: 'alternatives' пуст")
-    if not weights:
+    if not weights_dict:
         raise ValueError("run_vikor: 'weights' пуст")
     
     v = summarization_output.get("v", 0.5)

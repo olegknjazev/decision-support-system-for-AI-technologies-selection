@@ -1,10 +1,11 @@
 import pandas as pd
 import numpy as np
 from typing import Literal
-import logging 
 
 
-logger = logging.getLogger(__name__)
+def _to_crisp(A):
+    """A: (J, K, 4) -> (J, K)."""
+    return A.mean(axis=-1)
 
 
 def _create_dict_of_results(Q_idx_sorted, Q, S, R, alternatives_names, from_=0, to=None):
@@ -26,15 +27,17 @@ def VIKOR(
     J = A.shape[0]
     DQ = 1 / (J - 1)
 
-    f_max = A.max(axis=0)
-    f_min = A.min(axis=0)
+    C = _to_crisp(A)
+
+    f_max = C.max(axis=0)
+    f_min = C.min(axis=0)
 
     S = np.sum(
-        w * (f_max - A) / (f_max - f_min), 
+        w * (f_max - C) / (f_max - f_min), 
         axis=1
     )
     R = np.max(
-        w * (f_max - A) / (f_max - f_min),
+        w * (f_max - C) / (f_max - f_min),
         axis=1
     )
     S_min = S.min(axis=0)

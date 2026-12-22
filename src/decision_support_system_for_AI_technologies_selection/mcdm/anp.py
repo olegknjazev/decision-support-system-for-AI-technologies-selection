@@ -6,13 +6,17 @@ def ANP(
     unweighted_supermatrix: pd.DataFrame,
     cluster_weights: pd.Series,
     criteria_clusters: str | list[str],
-    goal_cluster: str = 'goals',
+    goal_cluster: str = 'goal',
     tol: float = 1e-8,
     max_iter: int = 1000
 ) -> pd.Series:
 
     # 1. Взвешивание суперматрицы (умножаем строки по уровню кластера)
-    weighted_sm = unweighted_supermatrix.mul(cluster_weights, level=0, axis=0)
+    all_clusters = unweighted_supermatrix.index.get_level_values(0).unique()
+    aligned_weights = cluster_weights.reindex(
+        index=all_clusters, columns=all_clusters, fill_value=0.0
+    )
+    weighted_sm = unweighted_supermatrix.mul(aligned_weights, level=0)
 
     # Нормализация столбцов (приводим сумму каждого столбца к 1)
     col_sums = weighted_sm.sum(axis=0)

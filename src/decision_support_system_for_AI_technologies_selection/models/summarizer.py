@@ -20,20 +20,20 @@ class Alternative(BaseModel):
 
     name: str = Field(description="Название альтернативы")
 
-    parameters_values: dict[str, tuple[float]] = Field(description="Значения параметров альтернативы")
+    criterias_values: dict[str, tuple[float, ...]] = Field(description="Значения параметров альтернативы")
 
 
 class SummarizationOutput(BaseModel):
 
-    goals: list[str] = Field(description="Суммаризация цели / целей бизнеса")
+    goal: str = Field(description="Цель бизнеса")
 
-    parameters_names: list[str] = Field(description="Названия параметров альтернатив")
+    criterias_names: list[str] = Field(description="Названия критериев альтернатив")
 
     alternatives: list[Alternative] = Field(description="Список альтернатив")
 
-    v: float = Field(default=0.5, description="Параметр для VIKOR, регулирующий компенсацию параметров альтернатив")
+    v: float = Field(default=0.5, description="Параметр для VIKOR, регулирующий компенсацию критериев альтернатив")
 
-    regime: Literal["alpha", "gamma"]
+    regime: Literal["alpha", "gamma"] = Field(default="alpha", description="Вид результата оценки")
 
     @field_validator("v")
     @classmethod

@@ -3,7 +3,7 @@ from google.adk.workflow import Workflow, START
 from .nodes import (
     create_execution_folder,
     run_summarizer,
-    run_decompositor,
+    run_clusterer,
     run_weighing,
     run_dematel,
     run_anp,
@@ -18,7 +18,7 @@ workflow = Workflow(
         START, 
         create_execution_folder, 
         run_summarizer, 
-        run_decompositor, 
+        run_clusterer, 
         run_weighing, 
         run_dematel, 
         run_anp, 
