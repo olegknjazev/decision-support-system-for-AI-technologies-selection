@@ -1,6 +1,7 @@
 import os
 import asyncio
 import logging
+import numpy as np
 import pandas as pd
 from datetime import datetime
 
@@ -38,6 +39,23 @@ def _get_execution_folder(state: dict) -> str:
             "Убедитесь, что узел create_execution_folder включён в workflow перед остальными."
         )
     return folder
+
+
+def _build_dataframe(dict_: dict, clusters: dict) -> pd.DataFrame:
+
+    goal = clusters[GOAL_KEY]
+    df = pd.DataFrame(dict_)
+    df.loc[goal] = 0
+    df = df.loc[df.columns]
+    flat_map = {item: cat for cat, items_list in clusters.items() for item in items_list if cat != CLUSTERS_KEY}
+    multi_idx = pd.MultiIndex.from_arrays(
+        [df.index.map(flat_map), df.index],
+        names=['Кластер', 'Объекты']
+    )
+    df.index = multi_idx
+    df.columns = multi_idx
+
+    return df
 
 
 @node(rerun_on_resume=True)
@@ -126,9 +144,9 @@ async def run_clusterer(ctx: Context, node_input: dict[str, list[str] | str]):
         )
     )
 
-    clusters_names = [item.get("cluster_name") for item in decompositor_output.get("clusters")]
+    criteria_clusters_names = [item.get("cluster_name") for item in decompositor_output.get("clusters")]
     
-    clusters = {GOAL_KEY: [goal], CLUSTERS_KEY: clusters_names}
+    clusters = {GOAL_KEY: [goal], CLUSTERS_KEY: criteria_clusters_names}
 
     clusters.update({
         g["cluster_name"]: g["criterias_names"]
@@ -136,46 +154,33 @@ async def run_clusterer(ctx: Context, node_input: dict[str, list[str] | str]):
     })
 
     experts_criterias_tasks: list[dict] = []
-    experts_clusters_tasks: list[dict] = []
 
     for cluster_i, objects_i in clusters.items():
         for cluster_j, objects_j in clusters.items():
 
-            if cluster_i == GOAL_KEY:
+            if cluster_i in (GOAL_KEY, CLUSTERS_KEY):
                 continue
-            if cluster_i == CLUSTERS_KEY and cluster_j not in (CLUSTERS_KEY, GOAL_KEY):
-                continue
-            if cluster_i != CLUSTERS_KEY and cluster_j == CLUSTERS_KEY:
+            if cluster_j == CLUSTERS_KEY:
                 continue
 
             for node_object in objects_j:
-
-                if cluster_i == CLUSTERS_KEY:
-                    experts_clusters_tasks.append({
-                        "compared_cluster": cluster_i,
-                        "compared_objects": objects_i,
-                        "node_object": node_object,
-                        "node_cluster": cluster_j,
-                    })
-                else:
-                    experts_criterias_tasks.append({
-                        "compared_cluster": cluster_i,
-                        "compared_objects": objects_i,
-                        "node_object": node_object,
-                        "node_cluster": cluster_j,
-                    })
+                experts_criterias_tasks.append({
+                    "compared_cluster": cluster_i,
+                    "compared_objects": objects_i,
+                    "node_object": node_object,
+                    "node_cluster": cluster_j,
+                })
 
     return Event(
         output={
-            "clusters_names": clusters_names,
+            "clusters": clusters,
+            "criteria_clusters_names": criteria_clusters_names,
             "experts_criterias_tasks": experts_criterias_tasks,
-            "experts_clusters_tasks": experts_clusters_tasks,
         },
         state={
             "clusters": clusters,
-            "clusters_names": clusters_names,
+            "criteria_clusters_names": criteria_clusters_names,
             "experts_criterias_tasks": experts_criterias_tasks,
-            "experts_clusters_tasks": experts_clusters_tasks,
         }
     )        
 
@@ -183,9 +188,13 @@ async def run_clusterer(ctx: Context, node_input: dict[str, list[str] | str]):
 @node(rerun_on_resume=True)
 async def run_weighing(ctx: Context, node_input: dict):
 
-    clusters_names = node_input.get("clusters_names") or ctx.state.get("clusters_names") or []
-    experts_criterias_tasks = node_input.get("experts_criterias_tasks") or ctx.state.get("experts_criterias_tasks") or []
-    experts_clusters_tasks = node_input.get("experts_clusters_tasks") or ctx.state.get("experts_clusters_tasks") or []
+    state = ctx.state
+    execution_folder = _get_execution_folder(state)
+
+    clusters = node_input.get("clusters") or state.get("clusters") or {}
+    criteria_clusters_names = node_input.get("criteria_clusters_names") or state.get("criteria_clusters_names") or []
+    experts_criterias_tasks = node_input.get("experts_criterias_tasks") or state.get("experts_criterias_tasks") or []
+    experts_clusters_tasks = node_input.get("experts_clusters_tasks") or state.get("experts_clusters_tasks") or []
 
     semaphore = DynamicHardwareSemaphore()
 
@@ -200,11 +209,6 @@ async def run_weighing(ctx: Context, node_input: dict):
 
     criterias_tasks = [run_single_expert(t) for t in experts_criterias_tasks]
     criterias_results = await asyncio.gather(*criterias_tasks, return_exceptions=True)
-
-    clusters_results = None
-    if len(clusters_names) > 1:
-        clusters_tasks = [run_single_expert(t) for t in experts_clusters_tasks]
-        clusters_results = await asyncio.gather(*clusters_tasks, return_exceptions=True)
 
     influence_matrix: dict[str, dict[str, int]] = {}
     unweighted_supermatrix: dict[str, dict[str, float]] = {}
@@ -228,9 +232,49 @@ async def run_weighing(ctx: Context, node_input: dict):
             k = pv.keys()[0]
             unweighted_supermatrix[k].update(pv[k])
 
+    criteria_influence_matrix = _build_dataframe(influence_matrix, clusters)
+    criteria_influence_matrix.to_excel(os.path.join(execution_folder, "criteria_influence_matrix.xlsx"))
+
+    cluster_influence_matrix = (
+        criteria_influence_matrix.groupby(level=0).max()
+        .T.groupby(level=0).max()
+        .T
+    )
+    cluster_influence_matrix.to_excel(os.path.join(execution_folder, "cluster_influence_matrix.xlsx"))
+
     clusters_weights: dict[str, dict[str, float]] = {}
 
-    if clusters_results:
+    if len(criteria_clusters_names) > 1:    
+
+        experts_clusters_tasks: list[dict] = []
+
+        for cluster_i, objects_i in clusters.items():
+            for cluster_j, objects_j in clusters.items():
+    
+                if cluster_i != CLUSTERS_KEY:
+                    continue
+                if cluster_j not in (CLUSTERS_KEY, GOAL_KEY):
+                    continue
+
+                for node_object in objects_j:
+
+                    if cluster_j == GOAL_KEY:
+                        influence_vector = cluster_influence_matrix.loc[:, cluster_j]
+                    else:
+                        influence_vector = cluster_influence_matrix.loc[:, node_object]
+
+                    influence_vector = influence_vector.loc[objects_i]
+                    
+                    experts_clusters_tasks.append({
+                        "compared_cluster": cluster_i,
+                        "compared_objects": influence_vector.to_dict(),
+                        "node_object": node_object,
+                        "node_cluster": cluster_j,
+                    })
+
+        clusters_tasks = [run_single_expert(t) for t in experts_clusters_tasks]
+        clusters_results = await asyncio.gather(*clusters_tasks, return_exceptions=True)
+
         for i, res in enumerate(clusters_results):
 
             if isinstance(res, Exception):
@@ -242,13 +286,13 @@ async def run_weighing(ctx: Context, node_input: dict):
     
     return Event(
         output={
-            "criteria_clusters": clusters_names,
+            "criteria_clusters": criteria_clusters_names,
             "influence_matrix": influence_matrix,
             "unweighted_supermatrix": unweighted_supermatrix,
             "clusters_weights": clusters_weights,
         },
         state={
-            "criteria_clusters": clusters_names,
+            "criteria_clusters": criteria_clusters_names,
             "influence_matrix": influence_matrix,
             "unweighted_supermatrix": unweighted_supermatrix,
             "clusters_weights": clusters_weights,
@@ -268,17 +312,16 @@ async def run_anp(ctx: Context, node_input: dict[str, dict[str, float]]):
     unweighted_supermatrix = node_input.get("unweighted_supermatrix") or state.get("unweighted_supermatrix") or {}
     cluster_weights = node_input.get("clusters_weights") or state.get("clusters_weights") or {}
 
-    supermatrix = pd.DataFrame(unweighted_supermatrix)
-    supermatrix.loc[goal] = 0
-    supermatrix = supermatrix.loc[supermatrix.columns]
+    supermatrix = _build_dataframe(unweighted_supermatrix, clusters)
 
-    flat_map = {item: cat for cat, items_list in clusters.items() for item in items_list if cat != CLUSTERS_KEY}
-    multi_idx = pd.MultiIndex.from_arrays(
-        [supermatrix.index.map(flat_map), supermatrix.index],
-        names=['Кластер', 'Объекты']
-    )
-    supermatrix.index = multi_idx
-    supermatrix.columns = multi_idx
+    # Устранение нулевых слотбцов
+    zero_cols = np.isclose(supermatrix.abs().sum(axis=0), 0.0)
+    row_lvl2 = supermatrix.index.get_level_values(1)
+    col_lvl2 = supermatrix.columns.get_level_values(1)
+    same_name_mask = row_lvl2.to_numpy()[:, None] == col_lvl2.to_numpy()[None, :]
+    final_mask = same_name_mask & zero_cols.to_numpy()[None, :]
+    supermatrix.values[final_mask] = 1.0
+    
     supermatrix.to_excel(os.path.join(execution_folder, "unweighted_supermatrix.xlsx"))
 
     if cluster_weights:

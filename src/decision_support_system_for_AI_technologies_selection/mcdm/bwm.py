@@ -80,8 +80,8 @@ def BWM(
 
     # Проверка входной согласованности до оптимизации
     cri, deviations = _input_consistency(best_to_others, others_to_worst, best, worst)
-    if cri > _CRI_THRESHOLD:
 
+    if cri > _CRI_THRESHOLD:
         return {
             "status": "failed",
             "cri": cri,
