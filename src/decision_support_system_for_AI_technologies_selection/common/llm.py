@@ -18,8 +18,9 @@ def require_env(name: str) -> str:
 upstream_model = require_env("LLM_NAME")
 
 llm_model = LiteLlm(
-    model=f"{upstream_model}",
+    model=f"ollama_chat/{upstream_model}",
     # model=f"openai/{upstream_model}",
     api_base=require_env("EXTERNAL_URL").rstrip("/"),
     # api_key=require_env("OPENAI_API_KEY"),
+    reasoning_effort="low",
 )

@@ -5,7 +5,6 @@ from .nodes import (
     run_summarizer,
     run_clusterer,
     run_weighing,
-    run_dematel,
     run_anp,
     run_vikor,
     run_reporting
@@ -19,8 +18,7 @@ workflow = Workflow(
         create_execution_folder, 
         run_summarizer, 
         run_clusterer, 
-        run_weighing, 
-        run_dematel, 
+        run_weighing,
         run_anp, 
         run_vikor, 
         run_reporting)],

@@ -50,8 +50,8 @@ def _input_consistency(best_to_others, others_to_worst, best, worst):
         cri_j = deviation / denom
         max_cri = max(max_cri, cri_j)
         deviations[name] = {
-            "best_to_other": a_bj,
-            "other_to_worst": a_jw,
+            "best_to_other": best_to_others[name],
+            "other_to_worst": others_to_worst[name],
             "abs_diff": deviation,
         }
 

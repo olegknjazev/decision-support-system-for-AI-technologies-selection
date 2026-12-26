@@ -7,28 +7,25 @@ from datetime import datetime
 
 from google.adk import Context, Event
 from google.adk.workflow import node
+from google.genai import types
 
 from ..common.sephamore import DynamicHardwareSemaphore
+from ..common.keys import GOAL_KEY, CLUSTERS_KEY, EXECUTION_FOLDER_KEY
 
-from ..agents.summarizer import technical_writer_agent
-from ..agents.clusterer import decompositor_agent
+from ..agents.summarizer import summarizer_agent
+from ..agents.clusterer import clusterer_agent
 from ..agents.expert import expert_agent
-from ..agents.reporter import reporting_specialist_agent
+from ..agents.reporter import reporter_agent
 
 from ..mcdm.anp import ANP
 from ..mcdm.vikor import VIKOR
 
 from ..models.summarizer import InputArtifact, UserInput
-from ..models.clusterer import DecompositorInput
+from ..models.clusterer import ClustererInput
 from ..models.expert import ExpertInput
 
 
 logger = logging.getLogger(__name__)
-
-
-GOAL_KEY = "goal"
-CLUSTERS_KEY = "clusters"
-EXECUTION_FOLDER_KEY = "execution_folder"
 
 
 def _get_execution_folder(state: dict) -> str:
@@ -79,6 +76,7 @@ async def run_summarizer(ctx: Context):
 
     user_text_parts: list[str] = []
     artifacts_delta: dict[str, int] = {}
+    inline_attachments: list[types.Part] = []
 
     session = ctx._invocation_context.session
     for event in reversed(session.events):    
@@ -89,8 +87,14 @@ async def run_summarizer(ctx: Context):
                     if part.text:
                         user_text_parts.append(part.text)
 
-            if event.actions and event.actions.artifact_delta:
-                artifacts_delta = event.actions.artifact_delta
+                    inline = getattr(part, "inline_data", None)
+                    if inline is not None and getattr(inline, "data", None):
+                        inline_attachments.append(part)
+
+            delta = getattr(event.actions, "artifact_delta", None) if event.actions else None
+            if delta:
+                for name, ver in delta.items():
+                    artifacts_delta.setdefault(name, ver)
             
             break
 
@@ -101,8 +105,17 @@ async def run_summarizer(ctx: Context):
         for name, ver in artifacts_delta.items()
     ]
 
+    logger.info(
+        "run_summarizer: user_text_len=%d artifacts_delta=%r",
+        len(user_text), artifacts_delta,
+    )
+    logger.info(
+        "run_summarizer: input_artifacts=%r",
+        [(a.name, a.version) for a in input_artifacts],
+    )
+
     summarization_output = await ctx.run_node(
-        technical_writer_agent,
+        summarizer_agent,
         node_input=UserInput(
             user_query=user_text,
             input_artifacts=input_artifacts
@@ -137,20 +150,20 @@ async def run_clusterer(ctx: Context, node_input: dict[str, list[str] | str]):
     if goal is None:
         raise ValueError("run_decompositor: отсутствует 'goal' в node_input")
 
-    decompositor_output = await ctx.run_node(
-        decompositor_agent,
-        node_input=DecompositorInput(
+    clusterer_output = await ctx.run_node(
+        clusterer_agent,
+        node_input=ClustererInput(
             criterias_names=criterias_names
         )
     )
 
-    criteria_clusters_names = [item.get("cluster_name") for item in decompositor_output.get("clusters")]
+    criteria_clusters_names = [item.get("cluster_name") for item in clusterer_output.get("clusters")]
     
     clusters = {GOAL_KEY: [goal], CLUSTERS_KEY: criteria_clusters_names}
 
     clusters.update({
         g["cluster_name"]: g["criterias_names"]
-        for g in (decompositor_output.get("clusters") or [])
+        for g in (clusterer_output.get("clusters") or [])
     })
 
     experts_criterias_tasks: list[dict] = []
@@ -399,12 +412,12 @@ async def run_reporting(ctx: Context):
 
     input_data = {
         "summarization_result": state.get("summarization_data"),
-        "decomposition_result": state.get("decompositor_output"),
+        "decomposition_result": state.get("clusterer_output"),
         "final_verdict": state.get("final_verdict")
     }
 
     report = await ctx.run_node(
-        reporting_specialist_agent,
+        reporter_agent,
         node_input=input_data
     )
 

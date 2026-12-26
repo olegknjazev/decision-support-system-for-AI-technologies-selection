@@ -34,7 +34,8 @@ async def _read_one(
     per_file_chars: int,
     sem: asyncio.Semaphore,
 ) -> dict:
-    part = await tool_context.load_artifact(filename=req.name, version=req.version)
+    # part = await tool_context.load_artifact(filename=req.name, version=req.version)
+    part = await tool_context.load_artifact(filename=req.name)
     if not part or not part.inline_data or not part.inline_data.data:
         return {
             "status": "error",
@@ -78,7 +79,7 @@ async def read_artifacts(
     """
     Загружает артефакты по имени и версии и извлекает текст.
     Args:
-        artifacts - список артефактов (их имена и версии)
+        artifacts - список артефактов (их имена с расширением файла `name` и версии `version`)
         tool_context - состояние сессии (не передавать вручную)
         total_max_chars - максимум символов на выходе после прочтения
         max_concurrency - сколько максимум артефактов читать асинхронно
@@ -112,7 +113,7 @@ def _get_instruction() -> str:
             5) компенсация критериев: 
                 - разрешима: v = 0.0; 
                 - недопустима: v = 1.0;
-                - пользователь не знает или все-равно: v = 0.5.
+                - пользователь не знает или некомпенация не важна: v = 0.5.
             6) вид результата оценки:
                 - нужно ранжирование всех альтернатив от лучшей к худшей: regime = 'gamma';
                 - нужно выделить только лучшие альтернативы: regime = 'alpha'
@@ -142,7 +143,9 @@ def _get_instruction() -> str:
     basic_rules = """
     Правила:
     - Следуй по алгоритму строго в заданном порядке;
-    - Не привязывайся к тем термам, которые описаны в инструкции. Оценка критерия может быть опсана другим термом. 
+    - Не привязывайся к тем термам, которые описаны в инструкции. Оценка критерия может быть опсана другим термом;
+    - В своем окончательном ответе в список альтернатив `alternaties` передаешь их имена `name`, имена и значения их критериев после перевода `criterias_values` (в форме словаря);
+    - При передаче альтернатив, критериев в окончательный ответ передавай только их названия без технических или специальных символов, разделяя слова пробелом;
     """
 
     return "\n\n".join([intro, algorithm, criteria_conversion_rules, basic_rules])

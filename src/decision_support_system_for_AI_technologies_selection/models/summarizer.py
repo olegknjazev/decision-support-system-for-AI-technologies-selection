@@ -29,7 +29,7 @@ class SummarizationOutput(BaseModel):
 
     criterias_names: list[str] = Field(description="Названия критериев альтернатив")
 
-    alternatives: list[Alternative] = Field(description="Список альтернатив")
+    alternaties: list[Alternative] = Field(description="Список альтернатив")
 
     v: float = Field(default=0.5, description="Параметр для VIKOR, регулирующий компенсацию критериев альтернатив")
 
