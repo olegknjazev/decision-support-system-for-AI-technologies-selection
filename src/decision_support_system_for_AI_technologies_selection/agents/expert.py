@@ -23,7 +23,7 @@ _context = {
     "influences": {},
 
     "the_best": {},
-    "the_worts": {},
+    "the_worst": {},
     
     "best_to_others": {},
     "others_to_worst": {},
@@ -63,6 +63,22 @@ def set_objects(
     """
 
     try:
+
+        _context["key"] = None
+    
+        _context["question_idx"] = 0
+        _context["questions"] = []
+
+        _context["influences"] = {}
+
+        _context["the_best"] = {}
+        _context["the_worst"] = {}
+
+        _context["best_to_others"] = {}
+        _context["others_to_worst"] = {}
+
+        _context["influence_vector"] = {}
+
         _context["compared_cluster"] = compared_cluster
         _context["compared_objects"] = compared_objects
         _context["node_object"] = node_object
@@ -103,9 +119,6 @@ def get_question() -> str:
     questions = _context.get("questions")
     question_idx = _context.get("question_idx")
     influence_vector = _context.get("influence_vector")
-
-    best_name = next(iter(best))
-    worst_name = next(iter(worst))
 
     if questions:
         if question_idx == len(questions):
@@ -164,6 +177,8 @@ def get_question() -> str:
         
         return question
 
+    best_name = next(iter(best))
+
     if not worst:
 
         params = {
@@ -177,6 +192,8 @@ def get_question() -> str:
         question = QUESTION_SKELETONS[key]["the_worst"](**params)
         
         return question
+
+    worst_name = next(iter(worst))
 
     if not best_to_others:
 
@@ -292,32 +309,39 @@ def get_output() -> dict:
     """
 
     criterias = _context["compared_objects"]
-    best = next(iter(_context["the_best"]))
-    worst = next(iter(_context["the_worts"]))
-    best_to_others = {k: assessment["verdict"] for k, assessment in _context["best_to_others"].items()}
-    others_to_worst = {k: assessment["verdict"] for k, assessment in _context["others_to_worst"].items()}
-
-    best_to_others[best] = "одинаковая важность"
-    others_to_worst[worst] = "одинаковая важность"
-
-    bwm_result = BWM(
-        criterias,
-        best,
-        worst,
-        best_to_others,
-        others_to_worst
-    )
-
-    status = bwm_result["status"]
-    
-    if status == "failed":
-        return bwm_result
-
     influence_vector = _context.get("influence_vector")
-    priority_vector = bwm_result["weights"]
-    for criteria in influence_vector:
-        if influence_vector[criteria] == 0:
-            priority_vector[criteria] = 0
+
+    if len(criterias) > 1:
+
+        best = next(iter(_context["the_best"]))
+        worst = next(iter(_context["the_worst"]))
+        best_to_others = {k: assessment["verdict"] for k, assessment in _context["best_to_others"].items()}
+        others_to_worst = {k: assessment["verdict"] for k, assessment in _context["others_to_worst"].items()}
+
+        best_to_others[best] = "одинаковая важность"
+        others_to_worst[worst] = "одинаковая важность"
+
+        bwm_result = BWM(
+            criterias,
+            best,
+            worst,
+            best_to_others,
+            others_to_worst
+        )
+
+        status = bwm_result["status"]
+        
+        if status == "failed":
+            return bwm_result
+
+        priority_vector = bwm_result["weights"]
+        for criteria in influence_vector:
+            if influence_vector[criteria] == 0:
+                priority_vector[criteria] = 0
+
+    else:
+        priority_vector = influence_vector.copy()
+
 
     return {
         "influence_vector": influence_vector,
