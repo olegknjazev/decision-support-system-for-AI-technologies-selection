@@ -283,6 +283,31 @@ def set_assessment(
     ],
     reason: str,
 ) -> str:
+    """
+    Инструмент для фиксации ответа на вопрос.
+
+    Args:
+        type_ - тип вопроса:
+            1) "influences" - если спрашивалось о наличии влияния,
+            2) "the_best" - о том, какой из объектов самый важный,
+            3) "the_worst" - о том, какой из объектов наименее важный,
+            4) "best_to_others" - о сравнении объекта с наилучшим,
+            5) "others_to_worst" - о сравнении объекта с наихудшим,
+        ],
+        object_ - имя объекта в зависимости от вопроса:
+            1) если спрашивалось о наличии влияния объекта - имя этого объекта,
+            2) о том, какой из объектов best - имя best, который ты определил,
+            3) о том, какой из объектов worst - имя worst, который ты определил,
+            4) о сравнении best to others - имя объекта other,
+            5) осравнении others to worst - также имя объекта other.
+        question - вопрос дословно, который тебе задали,
+        verdict - твой ответ на вопрос в зависимости от него:
+            1) 0, 1 - если спрашивалось о наличии влияния,
+            2) "наиболее влиятельный", "наименее влиятельный" - если спрашивалось о best или worst соответственно,
+            3) "одинаковая важность", "слабое превосходство", "умеренное превосходство", "сильное превосходство", "абсолютное превосходство" - если спрашивалось о best to others или о others to worst.
+        reason - объяснение, почему ты выбрат именно такой ответ.
+
+    """
 
     try:            
         _context[type_][object_] = {
@@ -313,10 +338,13 @@ def get_output() -> dict:
 
     if len(criterias) > 1:
 
-        best = next(iter(_context["the_best"]))
-        worst = next(iter(_context["the_worst"]))
-        best_to_others = {k: assessment["verdict"] for k, assessment in _context["best_to_others"].items()}
-        others_to_worst = {k: assessment["verdict"] for k, assessment in _context["others_to_worst"].items()}
+        try:
+            best = next(iter(_context["the_best"]))
+            worst = next(iter(_context["the_worst"]))
+            best_to_others = {k: assessment["verdict"] for k, assessment in _context["best_to_others"].items()}
+            others_to_worst = {k: assessment["verdict"] for k, assessment in _context["others_to_worst"].items()}
+        except:
+            return "Получены ответы не на все вопросы. Вернитесь к функции get_question"
 
         best_to_others[best] = "одинаковая важность"
         others_to_worst[worst] = "одинаковая важность"
@@ -374,6 +402,7 @@ def _get_instruction() -> str:
     - Не выдумывай названий объектов, кластеров, которых нет в переданных тебе данных;
     - Чтобы ответить на вопрос всегда нужно сначала написать размышления, потом предлагать ответ;
     - Количество объектов для сравнения может быть равным единице. Не пугайся этого, а следуй тому же алгоритму;
+    - Сигнал о том, что вопросы исчерпны, ты получишь после вызова get_question на определенном шаге. Только после получения данного сигнала переходи к get_output;
     """
 
     return "\n\n".join([intro, algorithm, basic_rules])
