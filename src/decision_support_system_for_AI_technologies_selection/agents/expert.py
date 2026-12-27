@@ -147,6 +147,9 @@ def get_question() -> str:
             compared_objects = objects_with_influence
             _context["compared_objects"] = objects_with_influence
 
+    if len(compared_objects) == 1:
+        return "Вопросы исчерпаны."
+
     if not best:
 
         params = {
@@ -198,9 +201,10 @@ def get_question() -> str:
             question = QUESTION_SKELETONS[key]["best_to_others"](**params)
             questions.append(question)
 
-        _context["questions"] = questions
-        first_question = questions[question_idx]
-        _context["question_idx"] += 1
+        if question:
+            _context["questions"] = questions
+            first_question = questions[question_idx]
+            _context["question_idx"] += 1
 
         return first_question
     
@@ -227,9 +231,10 @@ def get_question() -> str:
             question = QUESTION_SKELETONS[key]["others_to_worst"](**params)
             questions.append(question)
 
-        _context["questions"] = questions
-        first_question = questions[question_idx]
-        _context["question_idx"] += 1
+        if question:
+            _context["questions"] = questions
+            first_question = questions[question_idx]
+            _context["question_idx"] += 1
 
         return first_question
 
@@ -310,6 +315,9 @@ def get_output() -> dict:
 
     influence_vector = _context.get("influence_vector")
     priority_vector = bwm_result["weights"]
+    for criteria in influence_vector:
+        if influence_vector[criteria] == 0:
+            priority_vector[criteria] = 0
 
     return {
         "influence_vector": influence_vector,
@@ -341,6 +349,7 @@ def _get_instruction() -> str:
     - Следуй по алгоритму строго в заданном порядке;
     - Не выдумывай названий объектов, кластеров, которых нет в переданных тебе данных;
     - Чтобы ответить на вопрос всегда нужно сначала написать размышления, потом предлагать ответ;
+    - Количество объектов для сравнения может быть равным единице. Не пугайся этого, а следуй тому же алгоритму;
     """
 
     return "\n\n".join([intro, algorithm, basic_rules])
