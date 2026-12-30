@@ -231,19 +231,20 @@ async def run_weighing(ctx: Context, node_input: dict):
         if isinstance(res, Exception):
             raise RuntimeError("expert task #%d failed: %s", i, res)
 
-        iv = res.get("influence_vector")
-        if iv and iv.keys() not in influence_matrix:
-            influence_matrix.update(iv)
-        else:
-            k = iv.keys()[0]
-            influence_matrix[k].update(iv[k])
-
         pv = res.get("priority_vector")
-        if pv and  pv.keys() not in unweighted_supermatrix:
+        node_object = next(iter(pv))
+
+        if pv and node_object not in unweighted_supermatrix:
             unweighted_supermatrix.update(pv)
         else:
-            k = pv.keys()[0]
-            unweighted_supermatrix[k].update(pv[k])
+            unweighted_supermatrix[node_object].update(pv[node_object])
+
+        iv = res.get("influence_vector")
+        if iv and node_object not in influence_matrix:
+            influence_matrix.update(iv)
+        else:
+            influence_matrix[node_object].update(iv[node_object])
+
 
     criteria_influence_matrix = _build_dataframe(influence_matrix, clusters)
     criteria_influence_matrix.to_excel(os.path.join(execution_folder, "criteria_influence_matrix.xlsx"))

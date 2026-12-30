@@ -23,5 +23,5 @@ llm_model = LiteLlm(
     api_base=require_env("EXTERNAL_URL").rstrip("/"),
     # api_key=require_env("OPENAI_API_KEY"),
     reasoning_effort="low",
-    temperature=1.0,
+    temperature=0.0,
 )
